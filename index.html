@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Asistencia con QR Completa</title>
+
+    <script src="https://unpkg.com/html5-qrcode"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+
+    <style>
+        body {
+            font-family: Arial;
+            padding: 15px;
+            background: #f7f7f7;
+            text-align: center;
+        }
+        h2 { margin-bottom: 5px; }
+
+        #generator, #scanner, #table-section {
+            background: white;
+            padding: 15px;
+            border-radius: 12px;
+            margin-bottom: 20px;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.15);
+        }
+
+        input {
+            width: 90%;
+            padding: 10px;
+            font-size: 16px;
+            margin: 8px auto;
+            display: block;
+            border-radius: 8px;
+            border: 1px solid #aaa;
+        }
+
+        #qrcode {
+            margin-top: 10px;
+        }
+
+        #qr-reader {
+            width: 100%;
+            max-width: 350px;
+            margin: auto;
+            border-radius: 12px;
+            overflow: hidden;
+            border: 3px solid #007bff;
+        }
+
+        .btn {
+            padding: 12px;
+            background: #007bff;
+            color: white;
+            border-radius: 8px;
+            display: block;
+            margin: 20px auto;
+            width: 80%;
+            font-size: 16px;
+            border: none;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 10px;
+        }
+        th, td {
+            padding: 8px;
+            border: 1px solid black;
+        }
+
+        #log {
+            margin-top: 15px;
+            font-size: 17px;
+            font-weight: bold;
+        }
+    </style>
+</head>
+
+<body>
+
+<h2>GENERADOR DE QR</h2>
+<div id="generator">
+
+    <input type="text" id="nombre" placeholder="Nombre completo">
+    <input type="text" id="codigo" placeholder="ID / Código">
+
+    <button class="btn" onclick="generarQR()">Generar QR</button>
+
+    <div id="qrcode"></div>
+</div>
+
+<h2>ESCÁNER DE QR</h2>
+<p>La cámara trasera ya está activada automáticamente</p>
+
+<div id="scanner">
+    <div id="qr-reader"></div>
+    <div id="log"></div>
+</div>
+
+<h2>REGISTROS</h2>
+<div id="table-section">
+    <table id="tabla">
+        <thead>
+            <tr>
+                <th>Usuario</th>
+                <th>Código</th>
+                <th>Fecha</th>
+                <th>Hora</th>
+            </tr>
+        </thead>
+        <tbody></tbody>
+    </table>
+
+    <button class="btn" onclick="descargarExcel()">Descargar Excel</button>
+</div>
+
+<script>
+/* ---------------------------
+   GENERAR QR
+----------------------------*/
+function generarQR() {
+    const nombre = document.getElementById("nombre").value;
+    const codigo = document.getElementById("codigo").value;
+
+    if (!nombre || !codigo) {
+        alert("Completa todos los campos");
+        return;
+    }
+
+    const datos = JSON.stringify({ nombre, codigo });
+
+    document.getElementById("qrcode").innerHTML = "";
+    new QRCode(document.getElementById("qrcode"), datos);
+}
+
+/* ---------------------------
+   ESCÁNER (tu versión que sí funciona)
+----------------------------*/
+let asistencias = [];
+let leyendo = false;
+
+function registrar(qrText) {
+    if (leyendo) return;
+    leyendo = true;
+
+    let data;
+    try {
+        data = JSON.parse(qrText);
+    } catch {
+        alert("QR inválido");
+        leyendo = false;
+        return;
+    }
+
+    const fecha = new Date().toLocaleDateString();
+    const hora = new Date().toLocaleTimeString();
+
+    asistencias.push({
+        Usuario: data.nombre,
+        Codigo: data.codigo,
+        Fecha: fecha,
+        Hora: hora
+    });
+
+    document.getElementById("log").innerHTML =
+        "✔ Registrado:<br><b>" + data.nombre + "</b><br>Código: " + data.codigo;
+
+    // Agregar fila a la tabla
+    const fila = document.createElement("tr");
+    fila.innerHTML = `
+        <td>${data.nombre}</td>
+        <td>${data.codigo}</td>
+        <td>${fecha}</td>
+        <td>${hora}</td>
+    `;
+    document.querySelector("#tabla tbody").appendChild(fila);
+
+    setTimeout(() => leyendo = false, 1800);
+}
+
+const qr = new Html5Qrcode("qr-reader");
+
+qr.start(
+    { facingMode: { exact: "environment" } },   // Cámara trasera FORZADA
+    { fps: 12, qrbox: { width: 250, height: 250 } },
+    (decoded) => registrar(decoded),
+    () => {}
+).catch(err => {
+    qr.start(
+        { facingMode: "environment" },          // Si falla, usa la cámara trasera normal
+        { fps: 12, qrbox: { width: 250, height: 250 } },
+        (decoded) => registrar(decoded)
+    );
+});
+
+/* ---------------------------
+   DESCARGAR EXCEL
+----------------------------*/
+function descargarExcel() {
+    if (asistencias.length === 0) {
+        alert("No hay registros.");
+        return;
+    }
+
+    const hoja = XLSX.utils.json_to_sheet(asistencias);
+    const libro = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(libro, hoja, "Asistencias");
+    XLSX.writeFile(libro, "asistencias.xlsx");
+}
+</script>
+
+</body>
+</html>
